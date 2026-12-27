@@ -8,10 +8,15 @@ on:
 
 jobs:
   build-ipa:
-    runs-on: macos-latest
+    runs-on: xcode-27
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Print Xcode & SDK versions
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
 
       - name: Install Rust iOS targets & XcodeGen
         run: |
