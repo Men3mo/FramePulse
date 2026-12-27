@@ -157,7 +157,7 @@ pub async fn list_installed_apps(
 }
 
 async fn list_via_dvt(
-    adapter: &mut idevice::tcp::adapter::Adapter,
+    adapter: &mut idevice::tcp::handle::AdapterHandle,
     rsd: &mut idevice::rsd::RsdHandshake,
 ) -> Result<Vec<InstalledAppInfo>, String> {
     let mut remote = tokio::time::timeout(OP_TIMEOUT, RemoteServerClient::connect_rsd(adapter, rsd))
@@ -230,7 +230,7 @@ async fn list_via_dvt(
 }
 
 async fn list_via_appservice(
-    adapter: &mut idevice::tcp::adapter::Adapter,
+    adapter: &mut idevice::tcp::handle::AdapterHandle,
     rsd: &mut idevice::rsd::RsdHandshake,
 ) -> Result<Vec<InstalledAppInfo>, String> {
     let mut client = tokio::time::timeout(OP_TIMEOUT, AppServiceClient::connect_rsd(adapter, rsd))
@@ -263,7 +263,7 @@ async fn list_via_appservice(
 }
 
 async fn list_via_install_proxy(
-    adapter: &mut idevice::tcp::adapter::Adapter,
+    adapter: &mut idevice::tcp::handle::AdapterHandle,
     rsd: &mut idevice::rsd::RsdHandshake,
 ) -> Result<Vec<InstalledAppInfo>, String> {
     let mut client =
@@ -272,10 +272,7 @@ async fn list_via_install_proxy(
             .map_err(|_| "InstallationProxy connect timeout".to_string())?
             .map_err(|e| e.to_string())?;
 
-    let apps = tokio::time::timeout(
-        OP_TIMEOUT,
-        client.get_apps(Some("User".to_string()), None),
-    )
+    let apps = tokio::time::timeout(OP_TIMEOUT, client.get_apps(Some("User"), None))
     .await
     .map_err(|_| "InstallationProxy get_apps timeout".to_string())?
     .map_err(|e| e.to_string())?;
@@ -423,7 +420,7 @@ pub async fn launch_game_with_hud(
 }
 
 async fn launch_via_dvt(
-    adapter: &mut idevice::tcp::adapter::Adapter,
+    adapter: &mut idevice::tcp::handle::AdapterHandle,
     rsd: &mut idevice::rsd::RsdHandshake,
     bundle_id: &str,
     env_vars: &HashMap<String, String>,
@@ -462,7 +459,7 @@ async fn launch_via_dvt(
 }
 
 async fn launch_via_appservice(
-    adapter: &mut idevice::tcp::adapter::Adapter,
+    adapter: &mut idevice::tcp::handle::AdapterHandle,
     rsd: &mut idevice::rsd::RsdHandshake,
     bundle_id: &str,
     env_vars: &HashMap<String, String>,
@@ -486,6 +483,7 @@ async fn launch_via_appservice(
             kill_existing,
             false,
             Some(env_dict),
+            None,
             None,
         ),
     )

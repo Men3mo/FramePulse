@@ -17,6 +17,7 @@ idevice = { version = "=0.1.68", default-features = false, features = [
     "tcp",
     "xpc",
     "dvt",
+    "application_listing",
     "core_device",
     "installation_proxy",
     "aws-lc",

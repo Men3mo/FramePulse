@@ -9,9 +9,12 @@ use std::net::{IpAddr, SocketAddr};
 use std::path::Path;
 use std::time::Duration;
 
-use idevice::remote_pairing::{RemotePairingClient, RpPairingFile, RpPairingSocket};
+use idevice::remote_pairing::{
+    connect_tls_psk_tunnel_native, RemotePairingClient, RpPairingFile, RpPairingSocket,
+};
 use idevice::rsd::RsdHandshake;
 use idevice::tcp::adapter::Adapter;
+use idevice::tcp::handle::AdapterHandle;
 use idevice::tunnel::TunnelInfo;
 use serde::Serialize;
 use tokio::net::TcpStream;
@@ -27,7 +30,7 @@ const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(12);
 pub struct ActiveTunnel {
     pub gateway: String,
     pub port: u16,
-    pub adapter: Adapter,
+    pub adapter: AdapterHandle,
     pub rsd: RsdHandshake,
     pub tunnel_info: TunnelInfo,
 }
@@ -130,34 +133,88 @@ pub async fn open_tunnel(
             }
         }
 
-        logging::info("Creating TLS-PSK CDTunnel listener...");
-        let tunnel_res = tokio::time::timeout(
+        logging::info("Requesting encrypted CDTunnel listener port...");
+        let tunnel_port = match tokio::time::timeout(
             HANDSHAKE_TIMEOUT,
-            rp_client.create_tunnel(ip),
+            rp_client.create_tcp_listener(),
         )
-        .await;
-
-        let (mut adapter, tunnel_info) = match tunnel_res {
-            Ok(Ok(pair)) => pair,
+        .await
+        {
+            Ok(Ok(p)) => p,
             Ok(Err(e)) => {
-                last_error = format!(
-                    "CDTunnel creation failed ({e}). Reconnect LocalDevVPN or toggle Wi-Fi and retry."
-                );
+                last_error = format!("create_tcp_listener failed ({e})");
                 logging::warn(&last_error);
                 continue;
             }
             Err(_) => {
-                last_error = "Timed out waiting for CDTunnel TLS-PSK handshake".to_string();
+                last_error = "Timed out requesting CDTunnel listener".to_string();
                 logging::warn(&last_error);
                 continue;
             }
         };
 
-        let rsd_port = tunnel_info.rsd_port;
+        let tunnel_addr = SocketAddr::new(ip, tunnel_port);
+        logging::info(format!("Dialing TLS-PSK CDTunnel at {tunnel_addr}..."));
+        let tunnel_stream = match tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect(tunnel_addr)).await {
+            Ok(Ok(s)) => s,
+            Ok(Err(e)) => {
+                last_error = format!(
+                    "Failed connecting to CDTunnel port {tunnel_addr} ({e}). Reconnect LocalDevVPN and retry."
+                );
+                logging::warn(&last_error);
+                continue;
+            }
+            Err(_) => {
+                last_error = format!("Timed out connecting to CDTunnel port {tunnel_addr}");
+                logging::warn(&last_error);
+                continue;
+            }
+        };
+
+        let cd_tunnel = match tokio::time::timeout(
+            HANDSHAKE_TIMEOUT,
+            connect_tls_psk_tunnel_native(tunnel_stream, rp_client.encryption_key()),
+        )
+        .await
+        {
+            Ok(Ok(t)) => t,
+            Ok(Err(e)) => {
+                last_error = format!(
+                    "TLS-PSK CDTunnel handshake failed ({e}). Reconnect LocalDevVPN or re-pair."
+                );
+                logging::warn(&last_error);
+                continue;
+            }
+            Err(_) => {
+                last_error = "Timed out during TLS-PSK CDTunnel handshake".to_string();
+                logging::warn(&last_error);
+                continue;
+            }
+        };
+
+        let client_ip: IpAddr = cd_tunnel
+            .info
+            .client_address
+            .parse()
+            .map_err(|e| format!("Invalid tunnel client IPv6 address: {e}"))?;
+        let server_ip: IpAddr = cd_tunnel
+            .info
+            .server_address
+            .parse()
+            .map_err(|e| format!("Invalid tunnel server IPv6 address: {e}"))?;
+        let mtu = cd_tunnel.info.mtu as usize;
+        let rsd_port = cd_tunnel.info.server_rsd_port;
+        let tunnel_info = cd_tunnel.info.clone();
+
         logging::info(format!(
-            "CDTunnel up (server={} rsd_port={rsd_port}); running RSD handshake...",
+            "CDTunnel up (server={} rsd_port={rsd_port} mtu={mtu}); starting userspace TCP stack...",
             tunnel_info.server_address
         ));
+
+        let raw = cd_tunnel.into_inner();
+        let mut raw_adapter = Adapter::new(Box::new(raw), client_ip, server_ip);
+        raw_adapter.set_mss(mtu.min(8192).saturating_sub(60).max(536));
+        let mut adapter = raw_adapter.to_async_handle();
 
         let rsd_stream = adapter
             .connect(rsd_port)
