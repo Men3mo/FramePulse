@@ -12,7 +12,7 @@ struct LoopbackVPNStatus: Equatable {
 
 /// Inspects active iOS network interfaces (`utun*`) to detect LocalDevVPN or SideStore WireGuard
 /// loopback tunnels and optionally discovers the device's `_remotepairing._tcp` port via Bonjour.
-final class NetworkMonitor {
+final class NetworkMonitor: @unchecked Sendable {
     private var browser: NWBrowser?
 
     func detectLoopbackVPN() -> LoopbackVPNStatus {
@@ -76,16 +76,16 @@ final class NetworkMonitor {
 
     /// Triggers iOS Local Network permission prompt and listens for `_remotepairing._tcp`
     /// in case iOS 27 moved the RemotePairing listener off port 49152.
-    func startBonjourPortDiscovery(onPortFound: @escaping (UInt16) -> Void) {
+    func startBonjourPortDiscovery(onPortFound: @escaping @Sendable (UInt16) -> Void) {
         stopBonjourPortDiscovery()
         let descriptor = NWBrowser.Descriptor.bonjour(type: "_remotepairing._tcp", domain: "local.")
         let params = NWParameters()
         params.includePeerToPeer = true
         let browser = NWBrowser(for: descriptor, using: params)
-        browser.browseResultsChangedHandler = { results, _ in
+        browser.browseResultsChangedHandler = { [weak self] results, _ in
             for result in results {
                 if case let .service(name, type, domain, _) = result.endpoint {
-                    self.resolveService(name: name, type: type, domain: domain, onPortFound: onPortFound)
+                    self?.resolveService(name: name, type: type, domain: domain, onPortFound: onPortFound)
                 }
             }
         }
@@ -98,7 +98,7 @@ final class NetworkMonitor {
         browser = nil
     }
 
-    private func resolveService(name: String, type: String, domain: String, onPortFound: @escaping (UInt16) -> Void) {
+    private func resolveService(name: String, type: String, domain: String, onPortFound: @escaping @Sendable (UInt16) -> Void) {
         let conn = NWConnection(to: .service(name: name, type: type, domain: domain, interface: nil), using: .tcp)
         conn.stateUpdateHandler = { state in
             if case .ready = state {

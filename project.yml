@@ -40,7 +40,6 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.framepulse.metalhud
         PRODUCT_NAME: FramePulse
         INFOPLIST_FILE: ios-app/Info.plist
-        SWIFT_INCLUDE_PATHS: "$(PROJECT_DIR)/rust-core/include"
         OTHER_LDFLAGS: "-ObjC -lc++"
         ENABLE_BITCODE: NO
 schemes:

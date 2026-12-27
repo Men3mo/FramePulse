@@ -126,9 +126,10 @@ final class AppState {
         pairingStage = .advertising(port: 0)
         statusBanner = nil
 
+        let controller = self.pairingController
         Task {
-            await pairingController.requestNotificationAccess()
-            pairingController.startBackgroundKeepAlive()
+            await controller.requestNotificationAccess()
+            controller.startBackgroundKeepAlive()
 
             let res = await bridge.startPairingHost(
                 hostName: "FramePulse",
@@ -136,17 +137,16 @@ final class AppState {
                 stateDir: supportDir.path,
                 timeoutSecs: 300,
                 onReady: { [weak self] port, serviceId, txt in
-                    guard let self else { return }
-                    self.pairingController.publishBonjourHost(port: port, serviceId: serviceId, txtRecords: txt)
+                    controller.publishBonjourHost(port: port, serviceId: serviceId, txtRecords: txt)
                     Task { @MainActor in
-                        self.pairingStage = .advertising(port: port)
+                        self?.pairingStage = .advertising(port: port)
                     }
                 },
                 onPin: { [weak self] pin in
-                    guard let self else { return }
                     Task { @MainActor in
+                        guard let self else { return }
                         self.pairingStage = .waitingForPin(pin: pin)
-                        self.pairingController.postPinNotification(pin: pin, lang: self.language)
+                        controller.postPinNotification(pin: pin, lang: self.language)
                     }
                 }
             )

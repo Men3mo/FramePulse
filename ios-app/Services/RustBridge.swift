@@ -1,14 +1,14 @@
 import Foundation
 import FramePulseFFI
 
-struct LogLine: Identifiable, Equatable {
+struct LogLine: Identifiable, Equatable, Sendable {
     let id = UUID()
     let timestamp: Date
     let level: String
     let message: String
 }
 
-struct InstalledApp: Identifiable, Codable, Equatable {
+struct InstalledApp: Identifiable, Codable, Equatable, Sendable {
     let bundleId: String
     let name: String
     let version: String
@@ -26,7 +26,7 @@ struct InstalledApp: Identifiable, Codable, Equatable {
     }
 }
 
-struct ProbeResult: Codable {
+struct ProbeResult: Codable, Sendable {
     let ok: Bool
     let gateway: String?
     let port: UInt16?
@@ -46,21 +46,21 @@ struct ProbeResult: Codable {
     }
 }
 
-struct ListAppsResult: Codable {
+struct ListAppsResult: Codable, Sendable {
     let ok: Bool
     let channel: String?
     let apps: [InstalledApp]
     let error: String?
 }
 
-struct LaunchResult: Codable {
+struct LaunchResult: Codable, Sendable {
     let ok: Bool
     let channel: String?
     let pid: UInt64?
     let error: String?
 }
 
-struct PairingHostResult: Codable {
+struct PairingHostResult: Codable, Sendable {
     let ok: Bool
     let deviceName: String?
     let model: String?
@@ -74,12 +74,12 @@ struct PairingHostResult: Codable {
 }
 
 /// Thread-safe bridge to the `FramePulseFFI` Rust static library.
-final class RustBridge {
+final class RustBridge: @unchecked Sendable {
     static let shared = RustBridge()
 
-    var onLog: ((String, String) -> Void)?
-    fileprivate var onPairingReady: ((UInt16, String, [String: String]) -> Void)?
-    fileprivate var onPairingPin: ((String) -> Void)?
+    var onLog: (@Sendable (String, String) -> Void)?
+    fileprivate var onPairingReady: (@Sendable (UInt16, String, [String: String]) -> Void)?
+    fileprivate var onPairingPin: (@Sendable (String) -> Void)?
 
     private var loggingInitialized = false
     private let lock = NSLock()
@@ -161,8 +161,8 @@ final class RustBridge {
         pairingOutPath: String,
         stateDir: String,
         timeoutSecs: UInt32 = 300,
-        onReady: @escaping (UInt16, String, [String: String]) -> Void,
-        onPin: @escaping (String) -> Void
+        onReady: @escaping @Sendable (UInt16, String, [String: String]) -> Void,
+        onPin: @escaping @Sendable (String) -> Void
     ) async -> PairingHostResult {
         self.onPairingReady = onReady
         self.onPairingPin = onPin

@@ -7,7 +7,7 @@ import UIKit
 /// 1. Keeps the app alive in background via silent audio playback while user is in Settings.
 /// 2. Advertises `_remotepairing-pairable-host._tcp` via Bonjour (`NetService`).
 /// 3. Surfaces the 6-digit PIN both in-app, via immediate Local Notification over Settings, and on the pasteboard.
-final class PairingController: NSObject, NetServiceDelegate {
+final class PairingController: NSObject, NetServiceDelegate, @unchecked Sendable {
     private var netService: NetService?
     private var audioEngine: AVAudioEngine?
     private var playerNode: AVAudioPlayerNode?
@@ -86,7 +86,7 @@ final class PairingController: NSObject, NetServiceDelegate {
 
     func postPinNotification(pin: String, lang: AppLanguage) {
         let spaced = pin.map(String.init).joined(separator: " ")
-        DispatchQueue.main.async {
+        Task { @MainActor in
             UIPasteboard.general.string = pin
         }
 
