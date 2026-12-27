@@ -35,9 +35,10 @@ fn into_c_string(s: String) -> *mut c_char {
         .into_raw()
 }
 
-fn run_on_large_stack<F, T>(fut: F) -> T
+fn run_on_large_stack<F, Fut, T>(make_fut: F) -> T
 where
-    F: std::future::Future<Output = T> + Send + 'static,
+    F: FnOnce() -> Fut + Send + 'static,
+    Fut: std::future::Future<Output = T>,
     T: Send + 'static,
 {
     std::thread::Builder::new()
@@ -49,7 +50,7 @@ where
                 .enable_all()
                 .build()
                 .expect("failed to start Tokio runtime");
-            rt.block_on(fut)
+            rt.block_on(make_fut())
         })
         .expect("failed to spawn FramePulse worker thread")
         .join()
@@ -89,7 +90,7 @@ pub extern "C" fn fp_start_pairing_host(
     let pairing_out = PathBuf::from(cstr_to_string(pairing_out_path));
     let state = PathBuf::from(cstr_to_string(state_dir));
 
-    let outcome = run_on_large_stack(async move {
+    let outcome = run_on_large_stack(move || async move {
         pairing::run_pairing_host(host_name, pairing_out, state, timeout_secs, on_ready, on_pin)
             .await
     });
@@ -113,7 +114,7 @@ pub extern "C" fn fp_probe_tunnel(
     let pairing = PathBuf::from(cstr_to_string(pairing_path));
     let gateways = cstr_to_string(gateway_csv);
 
-    let outcome = run_on_large_stack(async move {
+    let outcome = run_on_large_stack(move || async move {
         tunnel::probe_tunnel(&pairing, &gateways, preferred_port).await
     });
 
@@ -131,7 +132,7 @@ pub extern "C" fn fp_list_apps(
     let pairing = PathBuf::from(cstr_to_string(pairing_path));
     let gateways = cstr_to_string(gateway_csv);
 
-    let outcome = run_on_large_stack(async move {
+    let outcome = run_on_large_stack(move || async move {
         launch::list_installed_apps(&pairing, &gateways, preferred_port).await
     });
 
@@ -156,7 +157,7 @@ pub extern "C" fn fp_launch_with_hud(
 
     let env_map: HashMap<String, String> = serde_json::from_str(&env_str).unwrap_or_default();
 
-    let outcome = run_on_large_stack(async move {
+    let outcome = run_on_large_stack(move || async move {
         launch::launch_game_with_hud(&pairing, &gateways, preferred_port, &bid, env_map, kill_existing)
             .await
     });
