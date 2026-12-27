@@ -1,0 +1,7 @@
+build/
+FramePulse.xcodeproj/
+rust-core/target/
+.DS_Store
+*.ipa
+*.xcarchive
+*.plist.local

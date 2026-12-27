@@ -1,0 +1,4 @@
+module FramePulseFFI {
+    header "framepulse.h"
+    export *
+}

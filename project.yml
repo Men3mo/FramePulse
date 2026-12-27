@@ -1,0 +1,54 @@
+name: FramePulse
+options:
+  bundleIdPrefix: com.framepulse
+  deploymentTarget:
+    iOS: "27.0"
+  xcodeVersion: "27.0"
+  generateEmptyDirectories: true
+
+settings:
+  base:
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "6.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "27.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    SUPPORTS_MACCATALYST: NO
+
+targets:
+  FramePulse:
+    type: application
+    platform: iOS
+    deploymentTarget: "27.0"
+    sources:
+      - path: ios-app
+        excludes:
+          - Info.plist
+    info:
+      path: ios-app/Info.plist
+    dependencies:
+      - framework: build/FramePulseFFI.xcframework
+        embed: false
+      - sdk: Network.framework
+      - sdk: AVFoundation.framework
+      - sdk: UserNotifications.framework
+      - sdk: Security.framework
+      - sdk: SystemConfiguration.framework
+      - sdk: libresolv.tbd
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.framepulse.metalhud
+        PRODUCT_NAME: FramePulse
+        INFOPLIST_FILE: ios-app/Info.plist
+        SWIFT_INCLUDE_PATHS: "$(PROJECT_DIR)/rust-core/include"
+        OTHER_LDFLAGS: "-ObjC -lc++"
+        ENABLE_BITCODE: NO
+schemes:
+  FramePulse:
+    build:
+      targets:
+        FramePulse: all
+    run:
+      config: Debug
+    archive:
+      config: Release

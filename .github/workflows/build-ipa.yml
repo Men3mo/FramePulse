@@ -1,0 +1,60 @@
+name: Build FramePulse IPA (iOS 27)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust iOS targets & XcodeGen
+        run: |
+          rustup target add aarch64-apple-ios
+          brew install xcodegen
+
+      - name: Run Rust unit tests (HUD config & heuristics)
+        working-directory: rust-core
+        run: cargo test --lib
+
+      - name: Build FramePulseFFI.xcframework (arm64 iOS)
+        run: |
+          chmod +x scripts/build-rust.sh
+          ./scripts/build-rust.sh device
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build unsigned FramePulse.app (iOS 27)
+        run: |
+          xcodebuild \
+            -project FramePulse.xcodeproj \
+            -scheme FramePulse \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            BUILD_DIR="$PWD/build/xcode" \
+            build
+
+      - name: Package unsigned FramePulse.ipa
+        run: |
+          mkdir -p build/ipa/Payload
+          cp -R build/xcode/Release-iphoneos/FramePulse.app build/ipa/Payload/
+          cd build/ipa
+          zip -qr ../FramePulse.ipa Payload
+          ls -lh ../FramePulse.ipa
+
+      - name: Upload FramePulse.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FramePulse-iOS27-IPA
+          path: build/FramePulse.ipa
+          if-no-files-found: error
